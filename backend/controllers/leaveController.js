@@ -10,10 +10,10 @@ exports.createLeaveRequest = async (req, res) => {
     const startDate = new Date(start_date);
     const endDate = new Date(end_date);
     
-    if (startDate >= endDate) {
+    if (startDate > endDate) {
       return res.status(400).json({
         success: false,
-        message: 'End date must be after start date'
+        message: 'End date cannot be before start date'
       });
     }
 

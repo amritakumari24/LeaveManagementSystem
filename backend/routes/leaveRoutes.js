@@ -3,6 +3,7 @@ const router = express.Router();
 const { body } = require('express-validator');
 const leaveController = require('../controllers/leaveController');
 const { authenticate, authorize } = require('../middleware/auth');
+const validate = require('../middleware/validate');
 
 // Validation rules
 const leaveRequestValidation = [
@@ -17,11 +18,11 @@ router.use(authenticate);
 router.use(authorize('student'));
 
 // Routes
-router.post('/', leaveRequestValidation, leaveController.createLeaveRequest);
+router.post('/', leaveRequestValidation, validate, leaveController.createLeaveRequest);
 router.get('/', leaveController.getMyLeaveRequests);
 router.get('/statistics', leaveController.getLeaveStatistics);
 router.get('/:id', leaveController.getLeaveRequestById);
-router.put('/:id', leaveRequestValidation, leaveController.updateLeaveRequest);
+router.put('/:id', leaveRequestValidation, validate, leaveController.updateLeaveRequest);
 router.delete('/:id', leaveController.deleteLeaveRequest);
 
 module.exports = router;

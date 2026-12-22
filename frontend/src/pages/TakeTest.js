@@ -21,11 +21,11 @@ const TakeTest = () => {
   useEffect(() => {
     if (timeRemaining > 0) {
       const timer = setInterval(() => {
-        setTimeRemaining(prev => prev - 1);
+        setTimeRemaining(prev => Math.max(0, prev - 1));
       }, 1000);
       return () => clearInterval(timer);
     } else if (timeRemaining === 0 && testData) {
-      handleSubmit();
+      handleSubmit(undefined, true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeRemaining, testData]);
@@ -60,10 +60,10 @@ const TakeTest = () => {
     });
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e, timeExpired = false) => {
     if (e) e.preventDefault();
     
-    if (Object.keys(answers).length < testData.questions.length) {
+    if (!timeExpired && Object.keys(answers).length < testData.questions.length) {
       if (!window.confirm('You have not answered all questions. Do you want to submit anyway?')) {
         return;
       }

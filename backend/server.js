@@ -15,6 +15,16 @@ const { verifyEmailConfig } = require('./services/emailService');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Keep a fresh local checkout usable without a .env file. Deployments must set
+// their own secret; the development fallback is intentionally rejected there.
+if (!process.env.JWT_SECRET) {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET must be configured in production');
+  }
+  process.env.JWT_SECRET = 'local-development-only-change-before-deploying';
+  console.warn('JWT_SECRET is unset; using the local development secret.');
+}
+
 // Middleware
 app.use(helmet());
 app.use(cors());

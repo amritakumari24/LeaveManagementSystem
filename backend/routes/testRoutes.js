@@ -3,6 +3,7 @@ const router = express.Router();
 const { body } = require('express-validator');
 const testController = require('../controllers/testController');
 const { authenticate, authorize } = require('../middleware/auth');
+const validate = require('../middleware/validate');
 
 // Validation rules
 const submitTestValidation = [
@@ -26,13 +27,13 @@ router.use(authorize('student'));
 
 // Routes
 router.get('/generate/:request_id', testController.generateTest);
-router.post('/submit/:request_id', submitTestValidation, testController.submitTest);
+router.post('/submit/:request_id', submitTestValidation, validate, testController.submitTest);
 router.get('/result/:request_id', testController.getTestResult);
 router.get('/retry-eligibility/:request_id', testController.checkRetryEligibility);
 
 // AI-powered routes
-router.post('/ai/generate-question', aiQuestionValidation, testController.generateAIQuestion);
-router.post('/ai/chatbot', chatbotValidation, testController.chatbot);
+router.post('/ai/generate-question', aiQuestionValidation, validate, testController.generateAIQuestion);
+router.post('/ai/chatbot', chatbotValidation, validate, testController.chatbot);
 router.get('/ai/adaptive-difficulty', testController.getAdaptiveDifficulty);
 router.get('/ai/study-recommendations', testController.getStudyRecommendations);
 

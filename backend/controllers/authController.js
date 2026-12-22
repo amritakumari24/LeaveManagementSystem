@@ -29,7 +29,7 @@ exports.register = async (req, res) => {
       });
     }
 
-    const { name, email, password, enrollment_number, department, semester, role } = req.body;
+    const { name, email, password, enrollment_number, department, semester } = req.body;
 
     // Check if user already exists
     const existingUser = await User.findOne({ where: { email } });
@@ -57,7 +57,8 @@ exports.register = async (req, res) => {
       enrollment_number,
       department,
       semester,
-      role: role || 'student'
+      // Public registration must never be able to create an administrator.
+      role: 'student'
     });
 
     const token = generateToken(user.user_id);

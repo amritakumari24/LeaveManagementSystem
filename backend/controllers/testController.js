@@ -12,7 +12,7 @@ exports.generateTest = async (req, res) => {
       where: {
         request_id,
         user_id: req.user.user_id,
-        status: { [Op.in]: ['pending', 'test_assigned'] }
+        status: { [Op.in]: ['pending', 'test_assigned', 'test_completed'] }
       }
     });
 
@@ -55,7 +55,9 @@ exports.generateTest = async (req, res) => {
       });
 
       if (currentTest && currentTest.test_data) {
-        const testData = JSON.parse(currentTest.test_data);
+        const testData = typeof currentTest.test_data === 'string'
+          ? JSON.parse(currentTest.test_data)
+          : currentTest.test_data;
         return res.json({
           success: true,
           message: 'Test retrieved successfully',
@@ -80,7 +82,8 @@ exports.generateTest = async (req, res) => {
     // Calculate number of days
     const startDate = new Date(leaveRequest.start_date);
     const endDate = new Date(leaveRequest.end_date);
-    const leaveDays = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24)) + 1;
+    const leaveDays = Math.floor((Date.UTC(endDate.getFullYear(), endDate.getMonth(), endDate.getDate()) -
+      Date.UTC(startDate.getFullYear(), startDate.getMonth(), startDate.getDate())) / (1000 * 60 * 60 * 24)) + 1;
 
     // Determine number of questions based on leave duration and subjects
     // Formula: 2-3 questions per subject per day, max 5 per subject
@@ -167,18 +170,34 @@ exports.generateTest = async (req, res) => {
     }));
 
     // Save test data to TestResult for later retrieval
-    await TestResult.create({
-      request_id,
-      user_id: req.user.user_id,
-      total_questions: formattedQuestions.length,
-      correct_answers: 0,
-      score: 0,
-      status: 'in_progress',
-      test_data: JSON.stringify({
-        questions: formattedQuestions,
-        total_questions: formattedQuestions.length
-      })
+    const testPayload = JSON.stringify({
+      questions: formattedQuestions,
+      total_questions: formattedQuestions.length
     });
+    const previousAttempt = await TestResult.findOne({
+      where: { request_id, status: 'fail' },
+      order: [['last_attempt_at', 'DESC']]
+    });
+    if (previousAttempt) {
+      await previousAttempt.update({
+        total_questions: formattedQuestions.length,
+        correct_answers: 0,
+        score: 0,
+        status: 'in_progress',
+        test_data: testPayload,
+        started_at: new Date()
+      });
+    } else {
+      await TestResult.create({
+        request_id,
+        user_id: req.user.user_id,
+        total_questions: formattedQuestions.length,
+        correct_answers: 0,
+        score: 0,
+        status: 'in_progress',
+        test_data: testPayload
+      });
+    }
 
     res.json({
       success: true,
@@ -248,7 +267,7 @@ exports.submitTest = async (req, res) => {
       where: {
         request_id,
         user_id: req.user.user_id,
-        status: 'test_assigned'
+        status: { [Op.in]: ['test_assigned', 'test_completed'] }
       }
     });
 
@@ -257,6 +276,14 @@ exports.submitTest = async (req, res) => {
         success: false,
         message: 'Test not found or already submitted'
       });
+    }
+
+    if (!Array.isArray(answers)) {
+      return res.status(400).json({ success: false, message: 'Answers must be an array' });
+    }
+    const activeAttempt = await TestResult.findOne({ where: { request_id, status: 'in_progress' } });
+    if (!activeAttempt) {
+      return res.status(400).json({ success: false, message: 'No active test attempt found' });
     }
 
     let correctAnswers = 0;
@@ -279,11 +306,14 @@ exports.submitTest = async (req, res) => {
         }
       } else if (question.type === 'coding') {
         // Use AI-powered code evaluation
+        const questionData = typeof question.question_data === 'string'
+          ? JSON.parse(question.question_data)
+          : question.question_data;
         try {
           const aiEval = await aiService.evaluateCodeWithAI(
             answer.code,
             question.question_text,
-            question.question_data.test_cases
+            questionData?.test_cases
           );
 
           if (aiEval.success && aiEval.evaluation) {
@@ -308,7 +338,7 @@ exports.submitTest = async (req, res) => {
             // Fallback to simple evaluation
             const isCorrect = await evaluateCodingAnswer(
               answer.code,
-              question.question_data.test_cases
+              questionData?.test_cases
             );
             if (isCorrect) {
               correctAnswers++;
@@ -320,7 +350,7 @@ exports.submitTest = async (req, res) => {
           // Fallback to simple evaluation
           const isCorrect = await evaluateCodingAnswer(
             answer.code,
-            question.question_data.test_cases
+            questionData?.test_cases
           );
           if (isCorrect) {
             correctAnswers++;
@@ -335,9 +365,7 @@ exports.submitTest = async (req, res) => {
     const status = score >= passPercentage ? 'pass' : 'fail';
 
     // Update existing test result
-    const testResult = await TestResult.findOne({
-      where: { request_id }
-    });
+    const testResult = activeAttempt;
 
     if (testResult) {
       // Increment retry count if this is a retry (previous failed attempt exists)
@@ -668,7 +696,8 @@ exports.checkRetryEligibility = async (req, res) => {
 // Helper function to evaluate coding answer
 async function evaluateCodingAnswer(code, testCases) {
   // Simplified evaluation - in production, use a proper sandbox
-  // This is a placeholder that returns true for demonstration
+  // Do not award points when AI evaluation is unavailable. Executing arbitrary
+  // student code here would require a dedicated sandbox.
   // Implement actual code execution with test cases using:
   // - Docker containers
   // - Online Judge APIs (Judge0, Sphere Engine)
@@ -676,7 +705,7 @@ async function evaluateCodingAnswer(code, testCases) {
   
   try {
     // Placeholder logic
-    return testCases && testCases.length > 0;
+    return false;
   } catch (error) {
     console.error('Code evaluation error:', error);
     return false;

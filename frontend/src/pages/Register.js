@@ -11,8 +11,7 @@ const Register = () => {
     password: '',
     enrollment_number: '',
     department: '',
-    semester: '',
-    role: 'student'
+    semester: ''
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
